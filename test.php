@@ -15,9 +15,10 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 require_once(__DIR__ . '/../../config.php');
-require_once(__DIR__ . '/courses_exporter.php');
+require_once(__DIR__ . '/my_courses_provider.php');
 
 $title = "Install";
+global $USER;
 $PAGE->set_title($title);
 $PAGE->set_heading($title);
 if (!is_siteadmin()) {
@@ -26,7 +27,7 @@ if (!is_siteadmin()) {
 
 try {
     // Call the export_courses method.
-    $tagrecords  = courses_exporter::export_courses(0);
+    $tagrecords  = my_courses_provider::get_my_courses($USER->id);
     echo "Courses exported successfully!";
 } catch (Exception $e) {
     $tagrecords = "Error exporting courses: " . $e->getMessage();

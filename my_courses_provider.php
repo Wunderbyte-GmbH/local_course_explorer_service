@@ -41,9 +41,12 @@ class my_courses_provider extends external_api {
         global $DB;
         $courserepository = new course_repository();
         try {
+            $mcorigin = $courserepository->get_field_controller('mc_origin', 'select');
             $topicfield = $courserepository->get_field_controller('mc_moodle_themen', 'multiselect');
             $durationfield = $courserepository->get_field_controller('mc_moodle_kursdauer', 'select');
             $typefield = $courserepository->get_field_controller('mc_moodle_format', 'select');
+            $maart1 = $courserepository->get_field_controller('ma_art1', 'select');
+            $maart2 = $courserepository->get_field_controller('ma_art2', 'select');
         } catch (Exception $e) {
             echo $e->getMessage();
             exit;
@@ -92,11 +95,32 @@ class my_courses_provider extends external_api {
             $cardcontent->reviewsnum = $rating->reviewsnum;
 
             $metadata = $courserepository->get_course_metadata($course->id);
-            $cardcontent->MCOriginal = isset($metadata['mcoriginal']) && $metadata['mcoriginal'];
+            $value = self::_evaluate($mcorigin->get_options()[$metadata['mc_origin']]);
+
+            if ($value == 'MC-Original') {
+                $cardcontent->MCOriginal = true;
+            } else {
+                $cardcontent->MCOriginal = false;
+            }
             $cardcontent->duration = $durationfield->get_options()[$metadata['mc_moodle_kursdauer']];
             $cardcontent->courseType = $typefield->get_options()[$metadata['mc_moodle_format']];
             $cardcontent->ismaterial = isset($metadata['ismaterial']) && $metadata['ismaterial'];
+            $cardcontent->islernpfad = isset($metadata['islearningpath']) && $metadata['islearningpath'];
+            $cardcontent->ma_art1 = $maart1->get_options()[$metadata['ma_art1']];
+            $cardcontent->ma_art2 = $maart2->get_options()[$metadata['ma_art2']];
+            $cardcontent->progress = 0;
+            $completion = new completion_info($course);
+            $progress = null;
 
+            if ($completion->is_enabled()) {
+                $percentage = \core_completion\progress::get_course_progress_percentage($course, $userid);
+                $progress = is_null($percentage) ? 0 : (float)$percentage;
+            } else {
+                $progress = 0;
+            }
+
+            $cardcontent->progress = $progress;
+            $cardcontent->completionEnabled = $completion->is_enabled();
             $cardcontent->topics = [];
             foreach ($metadata['mc_moodle_themen'] as $topicid) {
                 if ($topicid === null || $topicid === "") {
@@ -112,7 +136,6 @@ class my_courses_provider extends external_api {
             $cardcontent->senderName = $metadata['mc_moodle_partner_name'] ?: 'Absendername';
             $coursecardcontents[] = $cardcontent;
         }
-// var_dump($coursecardcontents);die;
         return $coursecardcontents;
     }
 
@@ -133,6 +156,9 @@ class my_courses_provider extends external_api {
                     'duration' => new external_value(PARAM_TEXT, 'course duration'),
                     'courseType' => new external_value(PARAM_TEXT, 'course type'),
                     'ismaterial' => new external_value(PARAM_BOOL, 'ismaterial'),
+                    'islernpfad' => new external_value(PARAM_BOOL, 'islernpfad'),
+                    'ma_art1' => new external_value(PARAM_TEXT, 'Art 1'),
+                    'ma_art2' => new external_value(PARAM_TEXT, 'Art 2'),
                     'topics' => new external_multiple_structure(
                         new external_single_structure(
                             [
@@ -143,6 +169,8 @@ class my_courses_provider extends external_api {
                         'course topics (not related to topic course format)'
                     ),
                     'senderName' => new external_value(PARAM_TEXT, 'name of a course creator'),
+                    'progress' => new external_value(PARAM_FLOAT, 'course progress in percent'),
+                    'completionEnabled' => new external_value(PARAM_BOOL, 'whether completion tracking is enabled'),
                 ]
             )
         );
@@ -239,5 +267,12 @@ class my_courses_provider extends external_api {
             }
         }
         return false;
+    }
+
+    private static function _evaluate($input): string {
+        if (empty($input)) {
+            return '';
+        }
+        return $input;
     }
 }
